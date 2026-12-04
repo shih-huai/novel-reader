@@ -2,6 +2,9 @@ import { getBook, getParagraphs, getProgress, setProgress, touchBook, type Book 
 import { loadConverter } from './convert';
 import { FONT_SIZE, LINE_HEIGHT, loadSettings, saveSettings, type Settings } from './settings';
 import { el, escapeHtml, openSheet } from './ui';
+import { bookUrl } from './czbooks';
+import { onDownloadChange } from './downloader';
+import { openWebBookSheet } from './webbook';
 
 const GAP = 44; // 左右翻頁時欄與欄的間距
 
@@ -55,9 +58,30 @@ class Reader {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden' && this.view.isConnected) this.flushSave();
     });
+
+    // 網路書下載中：新章可能插在目前這章前面，依章節編號重新對位
+    const off = onDownloadChange(async () => {
+      if (!this.view.isConnected) return off();
+      const fresh = await getBook(this.book.title);
+      if (!fresh) return;
+      const sid = this.book.toc[this.chapter]?.sid;
+      this.book = fresh;
+      if (sid) {
+        const i = fresh.toc.findIndex((t) => t.sid === sid);
+        if (i >= 0) this.chapter = i;
+      }
+      this.updateNav();
+    });
+  }
+
+  private updateNav(): void {
+    const last = this.book.toc.length - 1;
+    this.content?.querySelectorAll<HTMLButtonElement>('[data-prev]').forEach((b) => (b.disabled = this.chapter === 0));
+    this.content?.querySelectorAll<HTMLButtonElement>('[data-next]').forEach((b) => (b.disabled = this.chapter === last));
   }
 
   async openChapter(index: number, paragraph: number): Promise<void> {
+    this.book = (await getBook(this.book.title)) ?? this.book;
     this.chapter = Math.max(0, Math.min(index, this.book.toc.length - 1));
     this.paragraph = paragraph;
     if (this.settings.toTraditional) this.conv = await loadConverter();
@@ -289,6 +313,14 @@ class Reader {
       list.append(li);
     });
     sheet.append(list);
+    if (this.book.source) {
+      const more = el('button', 'btn primary wide', '下載更多章節');
+      more.addEventListener('click', () => {
+        close();
+        openWebBookSheet(() => {}, bookUrl(this.book.source!.bookId));
+      });
+      sheet.append(more);
+    }
     requestAnimationFrame(() => (here as HTMLElement | null)?.scrollIntoView({ block: 'center' }));
   }
 

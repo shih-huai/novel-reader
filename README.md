@@ -11,6 +11,19 @@ npm test         # 分章、編碼測試
 npm run build    # 產生 dist/
 ```
 
+## 代抓伺服器（Cloudflare Worker）
+
+網路書透過 `worker/` 裡的 Worker 代抓小說狂人（czbooks.net）的頁面。它只代抓 czbooks 的書籍頁與章節頁，也只接受閱讀器網址發出的請求。
+
+```
+cd worker
+npm install
+npx wrangler login   # 第一次：瀏覽器登入 Cloudflare 並授權
+npx wrangler deploy
+```
+
+部署後的網址寫在 `src/config.ts` 的 `PROXY_URL`。本機開發時 `npx wrangler dev --port 8787` 會在本機跑一份。
+
 ## 部署到 GitHub Pages
 
 1. 在 GitHub 建一個 repo（例如 `novel-reader`），把這個資料夾推上去（分支 `main`）。

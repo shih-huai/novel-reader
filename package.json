@@ -11,6 +11,8 @@
     "icons": "node scripts/make-icons.mjs"
   },
   "devDependencies": {
+    "fake-indexeddb": "^6.2.8",
+    "happy-dom": "^21.0.4",
     "iconv-lite": "^0.7.3",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",

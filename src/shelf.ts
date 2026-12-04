@@ -1,4 +1,7 @@
-import { deleteBook, getProgress, listBooks, saveBook, type Book } from './db';
+import { deleteBook, getBook, getProgress, listBooks, renameBook, saveBook, type Book } from './db';
+import { downloadError, isDownloading, onDownloadChange, startDownloads } from './downloader';
+import { SITE_NAME } from './czbooks';
+import { openWebBookSheet } from './webbook';
 import { decodeText } from './decode';
 import { parseBook, titleFromFileName } from './parse';
 import { exportBackup, importBackup } from './backup';
@@ -10,8 +13,9 @@ export async function renderShelf(root: HTMLElement, openBook: (title: string) =
   const view = el('div', 'shelf');
   const header = el('div', 'shelf-header', '<h1>書架</h1>');
   const backupBtn = el('button', 'btn', '備份');
+  const webBtn = el('button', 'btn', '網路書');
   const importBtn = el('button', 'btn primary', '匯入 txt');
-  header.append(backupBtn, importBtn);
+  header.append(backupBtn, webBtn, importBtn);
   const list = el('ul', 'book-list');
   view.append(header, list);
   root.replaceChildren(view);
@@ -21,7 +25,7 @@ export async function renderShelf(root: HTMLElement, openBook: (title: string) =
     const conv = loadSettings().toTraditional ? await loadConverter() : (s: string) => s;
     if (!books.length) {
       list.innerHTML =
-        '<li class="empty">書架是空的。<br>按右上角 <strong>匯入 txt</strong>，從「檔案」App 選小說檔案，一次可以選很多本。</li>';
+        '<li class="empty">書架是空的。<br>按右上角 <strong>匯入 txt</strong>，從「檔案」App 選小說檔案，一次可以選很多本；<br>或按 <strong>網路書</strong>，貼上小說網站的網址下載。</li>';
       return;
     }
     list.replaceChildren(...(await Promise.all(books.map((b) => bookItem(b, conv)))));
@@ -32,11 +36,21 @@ export async function renderShelf(root: HTMLElement, openBook: (title: string) =
     const p = await getProgress(book.title);
     const at = p && book.toc[Math.min(p.chapter, book.toc.length - 1)];
     const sub = at ? `讀到：${conv(at.title)}` : '尚未開始';
+    const src = book.source ? `${SITE_NAME} · ` : '';
+    const left = book.source?.queue.length ?? 0;
+    let dl = '';
+    if (left) {
+      const total = book.source!.queueTotal;
+      const err = downloadError();
+      dl = isDownloading()
+        ? `<div class="book-sub dl">下載中 ${total - left} / ${total}</div>`
+        : `<div class="book-sub ${err ? 'err' : 'dl'}">還有 ${left} 章未下載${err ? `：${escapeHtml(err)}` : ''}</div>`;
+    }
     li.innerHTML = `<div class="book-title">${escapeHtml(conv(book.title))}</div>
-      <div class="book-sub">${escapeHtml(sub)} · 共 ${book.toc.length} 章</div>`;
+      <div class="book-sub">${escapeHtml(sub)} · ${src}共 ${book.toc.length} 章</div>${dl}`;
     onPressAndTap(
       li,
-      () => openBook(book.title),
+      () => (book.toc.length ? openBook(book.title) : toast('第一章還在下載中，請稍候')),
       async () => {
         if (!confirm(`刪除《${book.title}》？\n這本書的閱讀進度也會一起刪除。`)) return;
         await deleteBook(book.title);
@@ -57,6 +71,12 @@ export async function renderShelf(root: HTMLElement, openBook: (title: string) =
       try {
         const title = titleFromFileName(f.name);
         const text = decodeText(new Uint8Array(await f.arrayBuffer()));
+        // 和網路書撞名：網路書改名讓位
+        const clash = await getBook(title);
+        if (clash?.source) {
+          await renameBook(title, `${title}（${SITE_NAME}）`);
+          existing.delete(title);
+        }
         await saveBook(title, parseBook(text, title));
         (existing.has(title) ? updated : added).push(title);
       } catch (e) {
@@ -68,6 +88,15 @@ export async function renderShelf(root: HTMLElement, openBook: (title: string) =
     if (updated.length) parts.push(`更新 ${updated.length} 本（進度保留）`);
     if (parts.length) toast(parts.join('，'));
     refresh();
+  });
+
+  webBtn.addEventListener('click', () => openWebBookSheet(refresh));
+
+  // 下載進度變化時更新書架（最多每 0.5 秒一次）
+  let pending = 0;
+  const off = onDownloadChange(() => {
+    if (!view.isConnected) return off();
+    if (!pending) pending = window.setTimeout(() => ((pending = 0), refresh()), 500);
   });
 
   backupBtn.addEventListener('click', () => {
@@ -95,6 +124,7 @@ export async function renderShelf(root: HTMLElement, openBook: (title: string) =
   });
 
   await refresh();
+  startDownloads();
 }
 
 /** 點一下開書；長按（0.55 秒）觸發另一個動作。 */

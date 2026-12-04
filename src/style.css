@@ -127,3 +127,18 @@ button:disabled { opacity: 0.35; cursor: default; }
   z-index: 30; background: rgba(0, 0, 0, 0.78); color: #fff; padding: 10px 16px; border-radius: 10px;
   font-size: 14px; max-width: 86vw; text-align: center; line-height: 1.6;
 }
+
+/* ---------- 網路書 ---------- */
+.webbook { overflow: hidden; }
+.webbook .pick { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.webbook .pick[hidden] { display: none; }
+.url-row { display: flex; gap: 8px; }
+.url-row input, .count {
+  flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--fg); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px;
+}
+.count { flex: 0 0 5em; text-align: center; }
+.btn.wide { width: 100%; margin: 8px 0 4px; padding: 11px; }
+.toc .in-range { color: var(--accent); }
+.book-sub .dl { color: var(--accent); }
+.book-sub .err { color: #c0392b; }
